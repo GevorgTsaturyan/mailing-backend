@@ -69,8 +69,20 @@ export function compileForContact({ campaign, contact, identityId, tmpl }) {
   // there is nothing to inject → leave the body unchanged.
   if (!usesButtons && !openReady) return null;
 
-  const resolveSnapshot = (buttonId) => CampaignButtonRepository.findOrCreate(campaignId, buttonId);
-  const clickUrl        = (cbId)     => buildClickUrl(domain, { campaignId, contactId, campaignButtonId: cbId });
+  // Plain-text emails show the link itself, so a long click.<domain>/c/<token> URL
+  // looks suspicious to readers (and to filters). Text-only emails therefore carry
+  // the button's CLEAN destination URL — no click tracking (TEXT_LINK_TRACKING=on
+  // restores tracked links). HTML emails keep tracking: the URL is behind the button.
+  const directTextLinks = contentType === 'text' && process.env.TEXT_LINK_TRACKING !== 'on';
+  const destByCbId = new Map();
+  const resolveSnapshot = (buttonId) => {
+    const snap = CampaignButtonRepository.findOrCreate(campaignId, buttonId);
+    destByCbId.set(snap.id, snap.destination_url);
+    return snap;
+  };
+  const clickUrl = (cbId) => (directTextLinks && destByCbId.get(cbId))
+    ? destByCbId.get(cbId)
+    : buildClickUrl(domain, { campaignId, contactId, campaignButtonId: cbId });
   const pixelUrl        = openReady ? buildOpenPixelUrl(domain, { campaignId, contactId }) : null;
 
   const compiled = compile(

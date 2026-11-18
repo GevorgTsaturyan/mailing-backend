@@ -230,3 +230,28 @@ test('engagement summary aggregates raw vs human clicks and unique clickers', ()
   assert.equal(s.unknown_clicks, 1);
   assert.equal(s.unique_human_clickers, 2);
 });
+
+// ── Text-only emails: clean destination link, no tracking token ───────────────
+test('text-only email carries the clean destination URL (no click-tracking token); HTML stays tracked', async () => {
+  const now = new Date().toISOString();
+  const srv = db.prepare("INSERT INTO servers (label, apiKey, createdAt) VALUES ('s', ?, ?)").run(`k-${seq++}`, now).lastInsertRowid;
+  const idn = db.prepare("INSERT INTO sender_identities (serverId, domain, ip, createdAt) VALUES (?, 'serawin.net', '1.2.3.4', ?)").run(srv, now).lastInsertRowid;
+  const button = ButtonRepository.create({ internal_name: 'Direct', text: 'See picks', destination_url: 'https://serawin.net/' });
+  const campaign = db.prepare('SELECT * FROM campaigns WHERE id=?').get(mkCampaign());
+  const contact = { id: mkContact() };
+
+  const text = compileForContact({ campaign, contact, identityId: Number(idn),
+    tmpl: { html: '', txt: `Hi\n\n{{button:${button.id}}}\n\nBye`, content_type: 'text' } });
+  assert.equal(text.body, 'Hi\n\nhttps://serawin.net/\n\nBye');
+  assert.ok(!text.body.includes('click.serawin.net'));
+
+  const html = compileForContact({ campaign, contact, identityId: Number(idn),
+    tmpl: { html: `<p>hi</p>{{button:${button.id}}}`, txt: `hi {{button:${button.id}}}`, content_type: 'html' } });
+  assert.ok(html.body.includes('https://click.serawin.net/c/'), 'HTML button stays tracked');
+
+  process.env.TEXT_LINK_TRACKING = 'on';
+  const tracked = compileForContact({ campaign, contact, identityId: Number(idn),
+    tmpl: { html: '', txt: `{{button:${button.id}}}`, content_type: 'text' } });
+  delete process.env.TEXT_LINK_TRACKING;
+  assert.ok(tracked.body.includes('https://click.serawin.net/c/'), 'opt-in restores tracked text links');
+});

@@ -232,6 +232,14 @@ Run tests: `npm test` (uses `node --test`; unsubscribe suite runs on an in-memor
   to 50 ordered candidates (`JobRepository.findPendingCandidates`) and returns the first allowed.
   Canonical pipeline only.
 
+### Text-only emails use clean links (no click tracking)
+`CampaignBodyCompiler.compileForContact`: when the template's `content_type` is `'text'`, `{{button:N}}`
+expands to the button's **destination URL itself** (e.g. `https://serawin.net/`), not the
+`click.<domain>/c/<token>` URL — a long token URL is visible in plain text, looks suspicious to
+readers and filters. Consequence: no click statistics for text-only campaigns. `TEXT_LINK_TRACKING=on`
+restores tracked text links. HTML emails are unchanged (tracked button + tracked text alternative).
+Unsubscribe link/headers are unaffected. Test: `tracking-integration.test.js`.
+
 ### Send window + send-time daily limit (`services/SendWindow.js`)
 `SEND_WINDOW_START`/`SEND_WINDOW_END` ("HH:MM") + `SEND_WINDOW_TZ` (IANA, default UTC; live:
 18:00–21:00 Europe/Brussels). `PollingService.poll` skips **contact-bound** jobs outside the window
