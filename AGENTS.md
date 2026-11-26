@@ -232,6 +232,16 @@ Run tests: `npm test` (uses `node --test`; unsubscribe suite runs on an in-memor
   to 50 ordered candidates (`JobRepository.findPendingCandidates`) and returns the first allowed.
   Canonical pipeline only.
 
+### Offer-page statistics (`routes/offer-stats.js`)
+`GET /api/offer-stats?days=14` (JWT) → `{ available, since, rows: [{ day, brand, delivered, visits,
+visitors, visits_from_email, claims, claimers }], offers: [{ brand, offer, claims, claimers }] }`.
+Fetches the offers site's `GET /api/internal/stats` (needs `OFFERS_SITE_PORT` +
+`OFFERS_SITE_INTERNAL_KEY`) and joins it with emails delivered per identity per UTC day. This is how
+engagement of text-only campaigns (clean links, no click token) is measured: real-browser visits to
+the brand site and "Claim offer" presses, bots excluded. Shown on the Dashboard. If the offers site
+is unreachable the route still answers (`available: false`) with delivered counts only.
+Tests: `offer-stats.test.js`.
+
 ### Text-only emails use clean links (no click tracking)
 `CampaignBodyCompiler.compileForContact`: when the template's `content_type` is `'text'`, `{{button:N}}`
 expands to the button's **destination URL itself** (e.g. `https://serawin.net/`), not the
